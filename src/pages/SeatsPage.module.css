@@ -1,0 +1,281 @@
+.container {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.header h1 {
+  color: #e60012;
+  font-size: 2rem;
+  margin-bottom: 10px;
+}
+
+.movieInfo {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 1.1rem;
+  color: #666;
+}
+
+.movieInfo span {
+  padding: 5px 10px;
+  background: #f5f5f5;
+  border-radius: 15px;
+}
+
+.screenArea {
+  text-align: center;
+  margin: 30px 0 40px 0;
+}
+
+.screen {
+  background: linear-gradient(to bottom, #333, #666);
+  color: white;
+  padding: 15px;
+  border-radius: 20px 20px 5px 5px;
+  font-weight: bold;
+  font-size: 1.2rem;
+  display: inline-block;
+  min-width: 300px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+}
+
+.seatsContainer {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 30px;
+}
+
+.seatMap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seatRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rowLabel {
+  width: 25px;
+  text-align: center;
+  font-weight: bold;
+  color: #666;
+}
+
+.seatWrapper {
+  display: flex;
+  align-items: center;
+}
+
+.seat {
+  width: 32px;
+  height: 32px;
+  border: 2px solid #ddd;
+  border-radius: 6px;
+  background: white;
+  font-size: 0.75rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seat.available {
+  border-color: #ddd;
+  background: white;
+}
+
+.seat.available:hover {
+  border-color: #e60012;
+  background: #fff5f5;
+  transform: scale(1.1);
+}
+
+.seat.selected {
+  border-color: #e60012;
+  background: #e60012;
+  color: white;
+  animation: seatPop 0.3s ease;
+}
+
+.seat.reserved {
+  border-color: #999;
+  background: #999;
+  color: white;
+  cursor: not-allowed;
+}
+
+.seat:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+@keyframes seatPop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+}
+
+.aisle {
+  width: 15px;
+}
+
+.legend {
+  display: flex;
+  justify-content: center;
+  gap: 30px;
+  margin-bottom: 30px;
+  flex-wrap: wrap;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: #666;
+}
+
+.summary {
+  background: white;
+  border-radius: 12px;
+  padding: 25px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  border: 1px solid #e0e0e0;
+}
+
+.selectedInfo {
+  margin-bottom: 20px;
+}
+
+.selectedInfo h3 {
+  margin: 0 0 10px 0;
+  color: #333;
+}
+
+.seatList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.selectedSeat {
+  background: #e60012;
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-weight: bold;
+}
+
+.priceInfo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+.totalPrice {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #e60012;
+}
+
+.paymentButton {
+  background: linear-gradient(45deg, #e60012, #ff3333);
+  color: white;
+  border: none;
+  padding: 15px 30px;
+  font-size: 1.1rem;
+  font-weight: bold;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  min-width: 120px;
+}
+
+.paymentButton:hover:not(:disabled) {
+  background: linear-gradient(45deg, #cc0010, #e60012);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(230, 0, 18, 0.3);
+}
+
+.paymentButton:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 15px;
+  }
+  
+  .movieInfo {
+    gap: 10px;
+    font-size: 1rem;
+  }
+  
+  .movieInfo span {
+    padding: 4px 8px;
+    font-size: 0.9rem;
+  }
+  
+  .screen {
+    min-width: 250px;
+    font-size: 1rem;
+  }
+  
+  .seat {
+    width: 28px;
+    height: 28px;
+    font-size: 0.7rem;
+  }
+  
+  .legend {
+    gap: 20px;
+  }
+  
+  .priceInfo {
+    flex-direction: column;
+    text-align: center;
+  }
+  
+  .paymentButton {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .seat {
+    width: 24px;
+    height: 24px;
+    font-size: 0.6rem;
+  }
+  
+  .rowLabel {
+    width: 20px;
+    font-size: 0.9rem;
+  }
+  
+  .aisle {
+    width: 10px;
+  }
+  
+  .seatRow {
+    gap: 3px;
+  }
+}
