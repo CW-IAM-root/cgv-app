@@ -1,88 +1,130 @@
+// src/pages/CouponPage.jsx
 import { useContext, useOptimistic, useActionState } from 'react';
 import { AppContext } from '../context/AppContext';
 import styles from './CouponPage.module.css';
-
-// React 19의 Actions를 활용한 쿠폰 발급 함수
+import { fetchWithSession } from '../api/session';
+// 개발용: 필요 시 Vite 프록시를 쓰면 '' 로 비워도 됩니다.
+const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8080';
+function genRequestId() {
+  if (crypto?.randomUUID) return crypto.randomUUID();
+  const s4 = () => Math.floor((1 + Math.random()) * 0x10000).toString(16).slice(-4);
+  return `${s4()}${s4()}-${s4()}-${s4()}-${s4()}-${s4()}${s4()}${s4()}`;
+}
+/**
+ * 실무 권장: 서버가 JSON(202)으로 requestId/waitUrl을 내려주면
+ * 프론트가 top-level 네비게이션으로 /wait.html로 이동한다.
+ * (리다이렉트+CORS 문제를 피하고, 에러 처리/로그도 쉬움)
+ */
 async function issueCouponAction(prevState, formData) {
-  // 실제로는 서버 API 호출이 있을 것입니다
-  await new Promise(resolve => setTimeout(resolve, 1000)); // 네트워크 지연 시뮬레이션
-  
-  // 10% 확률로 실패 (이미 한도 초과 등)
-  if (Math.random() < 0.1) {
-    return { success: false, error: '쿠폰 발급에 실패했습니다. 다시 시도해주세요.' };
-  }
-  
-  return { 
-    success: true, 
-    coupon: { 
-      discount: 2000,
-      code: 'CGV' + Date.now().toString().slice(-6)
+  const requestId = genRequestId();
+  console.group(`[DEBUG] Coupon Request @${new Date().toLocaleTimeString()}`);
+  console.log('[DEBUG] requestId:', requestId);
+
+
+  try {
+    const res = await fetchWithSession(`${API_BASE}/api/coupons/request`, {
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json', // ★ HTML 빼기
+      },
+      body: JSON.stringify({ requestId }), // ★ raw JSON body
+      mode: 'cors',
+  });
+
+    console.log('[DEBUG] 2. 응답 수신', { status: res.status, ok: res.ok });
+    if (res.status === 202) {
+      const data = await res.json().catch(() => ({}));
+      const waitUrl =
+        data?.waitUrl ||
+        res.headers.get('Location') ||
+        (data?.requestId ? `/wait.html?requestId=${encodeURIComponent(data.myseq)}` : null);
+
+      if (waitUrl) {
+        const absolute = waitUrl.startsWith('http')
+          ? waitUrl
+          : `${API_BASE}${waitUrl.startsWith('/') ? '' : '/'}${waitUrl}`;
+        window.location.href = absolute;
+        return { success: true, queued: true };
+      }
+      // 202인데 URL이 없다면만 에러
+      return { success: false, error: '대기 페이지 URL이 없습니다.' };
     }
-  };
+
+    // 200/201 = 즉시 발급 완료 → 성공 처리 (필요 시 응답 바디 사용)
+    if (res.status === 200 || res.status === 201) {
+      const data = await res.json().catch(() => null);
+      return { success: true, issued: data };
+    }
+
+    // 그 외 2xx (ok=true)도 에러 아님 → 성공 처리
+    if (res.ok) return { success: true };
+
+    // 여기까지 왔다면 비-2xx → 에러
+    const txt = await res.text().catch(() => '');
+    return { success: false, error: `요청 실패(${res.status}). ${txt}`.trim() };
+  } catch (e) {
+    return { success: false, error: '네트워크 오류가 발생했습니다.' };
+  }
 }
 
 export default function CouponPage() {
   const { state, dispatch } = useContext(AppContext);
   const [actionState, submitAction, isPending] = useActionState(issueCouponAction, null);
-  
-  // React 19의 useOptimistic을 사용하여 낙관적 업데이트 구현
+
+  // 낙관적 업데이트 (UI 즉시 반응)
   const [optimisticCoupon, addOptimisticCoupon] = useOptimistic(
     state.coupon,
-    (currentCoupon, newCoupon) => ({
-      ...currentCoupon,
-      ...newCoupon
-    })
+    (currentCoupon, patch) => ({ ...currentCoupon, ...patch })
   );
-  
+
   const handleIssueCoupon = async (formData) => {
-    // 낙관적 업데이트: 먼저 UI 업데이트
+    // 1) UI 먼저 업데이트
+    const prevTotal = optimisticCoupon?.totalIssued ?? state.coupon?.totalIssued ?? 0;
     addOptimisticCoupon({
-      totalIssued: optimisticCoupon.totalIssued + 1,
-      userCoupon: { 
-        isLoading: true, // 로딩 상태 표시
-        discount: 2000 
-      }
+      totalIssued: prevTotal + 1,
+      userCoupon: { isLoading: true, discount: 2000 },
     });
-    
-    // 실제 Action 실행
+
+    // 2) 서버 액션 실행 → 성공 시 페이지 이동 (위 Action에서 수행)
     const result = await submitAction(formData);
-    
-    if (result?.success) {
-      // 성공시 실제 상태 업데이트
+
+    // 3) 혹시 JSON만 받고 이동 안 하는 플로우일 때의 보강 (거의 실행되지 않음)
+    if (result?.success && !result.redirected) {
       dispatch({
         type: 'ISSUE_COUPON',
-        payload: result.coupon
+        payload: { discount: 2000, code: 'CGV' + Date.now().toString().slice(-6) },
       });
     }
   };
-  
-  const remainingCoupons = optimisticCoupon.maxCoupons - optimisticCoupon.totalIssued;
-  const progressPercentage = (optimisticCoupon.totalIssued / optimisticCoupon.maxCoupons) * 100;
-  
+
+  const totalIssued = optimisticCoupon?.totalIssued ?? state.coupon?.totalIssued ?? 0;
+  const maxCoupons = optimisticCoupon?.maxCoupons ?? state.coupon?.maxCoupons ?? 1;
+  const remainingCoupons = Math.max(0, maxCoupons - totalIssued);
+  const progressPercentage = Math.min(100, (totalIssued / maxCoupons) * 100);
+
+  // AppContext에 user가 없을 수도 있으니 안전하게 기본값 처리
+  const defaultUserId = state?.user?.id ?? 'u1';
+
   return (
     <div className={styles.container}>
       <div className={styles.header}>
         <h1>🎬 CGV 할인쿠폰</h1>
         <p>선착순 450만장 한정! 영화 관람 시 2,000원 할인</p>
       </div>
-      
+
       <div className={styles.progress}>
         <div className={styles.progressInfo}>
-          <span>발급된 쿠폰: {optimisticCoupon.totalIssued.toLocaleString()}장</span>
+          <span>발급된 쿠폰: {totalIssued.toLocaleString()}장</span>
           <span>남은 쿠폰: {remainingCoupons.toLocaleString()}장</span>
         </div>
         <div className={styles.progressBar}>
-          <div 
-            className={styles.progressFill}
-            style={{ width: `${progressPercentage}%` }}
-          />
+          <div className={styles.progressFill} style={{ width: `${progressPercentage}%` }} />
         </div>
-        <div className={styles.progressPercentage}>
-          {progressPercentage.toFixed(2)}% 발급 완료
-        </div>
+        <div className={styles.progressPercentage}>{progressPercentage.toFixed(2)}% 발급 완료</div>
       </div>
-      
-      {optimisticCoupon.userCoupon ? (
+
+      {optimisticCoupon?.userCoupon ? (
         <div className={styles.couponResult}>
           {optimisticCoupon.userCoupon.isLoading ? (
             <div className={styles.loading}>
@@ -95,32 +137,28 @@ export default function CouponPage() {
               <div className={styles.coupon}>
                 <div className={styles.couponHeader}>CGV 할인쿠폰</div>
                 <div className={styles.couponAmount}>2,000원 할인</div>
-                <div className={styles.couponCode}>
-                  쿠폰번호: {optimisticCoupon.userCoupon.id}
-                </div>
+                <div className={styles.couponCode}>쿠폰번호: {optimisticCoupon.userCoupon.id}</div>
               </div>
               <p>영화 예매 시 자동으로 적용됩니다!</p>
             </div>
           )}
         </div>
       ) : (
+        // React 19 Actions: form action에 핸들러를 넣으면 formData가 자동 전달됨
         <form action={handleIssueCoupon} className={styles.couponForm}>
-          <button 
-            type="submit" 
+          <input type="hidden" name="userId" value={defaultUserId} />
+          <button
+            type="submit"
             disabled={isPending || remainingCoupons <= 0}
             className={styles.issueButton}
           >
             {isPending ? '발급 중...' : remainingCoupons <= 0 ? '쿠폰 소진' : '쿠폰 받기'}
           </button>
-          
-          {actionState?.error && (
-            <div className={styles.error}>
-              {actionState.error}
-            </div>
-          )}
+
+          {actionState?.error && <div className={styles.error}>{actionState.error}</div>}
         </form>
       )}
-      
+
       <div className={styles.info}>
         <h3>쿠폰 사용 안내</h3>
         <ul>
