@@ -20,35 +20,54 @@ async function issueCouponAction(prevState, formData) {
   console.group(`[DEBUG] Coupon Request @${new Date().toLocaleTimeString()}`);
   console.log('[DEBUG] requestId:', requestId);
 
-
   try {
     const res = await fetchWithSession(`${API_BASE}/api/coupons/request`, {
-    method: 'POST',
-    headers: {
+      method: 'POST',
+      headers: {
         'Content-Type': 'application/json',
-        'Accept': 'application/json', // ★ HTML 빼기
+        'Accept': 'application/json',
       },
-      body: JSON.stringify({ requestId }), // ★ raw JSON body
+      body: JSON.stringify({ requestId }),
       mode: 'cors',
-  });
+    });
 
     console.log('[DEBUG] 2. 응답 수신', { status: res.status, ok: res.ok });
+    
     if (res.status === 202) {
       const data = await res.json().catch(() => ({}));
-      const waitUrl =
-        data?.waitUrl ||
-        res.headers.get('Location') ||
-        (data?.requestId ? `/wait.html?requestId=${encodeURIComponent(data.myseq)}` : null);
 
-      if (waitUrl) {
-        const absolute = waitUrl.startsWith('http')
-          ? waitUrl
-          : `${API_BASE}${waitUrl.startsWith('/') ? '' : '/'}${waitUrl}`;
-        window.location.href = absolute;
-        return { success: true, queued: true };
+      // ★★★★★ 수정된 부분 시작 ★★★★★
+      // 1. 백엔드가 보낸 키 이름('myseq', 'waitUrl')으로 데이터를 받습니다.
+      const { myseq, myRank, headSeq, waitUrl: basePath } = data;
+      //    'waitUrl: basePath' 문법은 waitUrl 값을 basePath라는 새 변수 이름으로 할당합니다.
+      const serverRequestId = data.requestId || requestId;
+
+      // 2. 받은 변수명(myseq)으로 필수 데이터를 확인합니다.
+      if (!serverRequestId || myseq == null) {
+          console.error('[DEBUG] 대기열 필수 정보 누락:', data);
+          return { success: false, error: '대기열 정보가 올바르지 않습니다.' };
       }
-      // 202인데 URL이 없다면만 에러
-      return { success: false, error: '대기 페이지 URL이 없습니다.' };
+
+      // 3. URLSearchParams에 올바른 변수명(myseq)으로 값을 전달합니다.
+      const params = new URLSearchParams({
+          requestId: serverRequestId,
+          mySeq: myseq, // ★ myseq 값을 mySeq 키로 전달
+          myRank: myRank,
+          headSeq: headSeq,
+          type: 'coupon',
+          id:'global'
+      });
+      // ★★★★★ 수정된 부분 끝 ★★★★★
+
+      const finalWaitUrl = `${basePath.split('?')[0]}?${params.toString()}`;
+
+      const absolute = finalWaitUrl.startsWith('http')
+        ? finalWaitUrl
+        : `${API_BASE}${finalWaitUrl.startsWith('/') ? '' : '/'}${finalWaitUrl}`;
+        
+      console.log('[DEBUG] 3. 대기 페이지로 이동:', absolute);
+      window.location.href = absolute;
+      return { success: true, queued: true };
     }
 
     // 200/201 = 즉시 발급 완료 → 성공 처리 (필요 시 응답 바디 사용)
